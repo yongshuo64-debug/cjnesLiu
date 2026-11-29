@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="作業追蹤" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#f8fafc" />
+  <title>學生作業繳交追蹤</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+
+      /* 狀態色 */
+      --red-bg: #ef4444;
+      --red-border: #dc2626;
+      --blue-bg: #3b82f6;
+      --blue-border: #2563eb;
+      --green-bg: #22c55e;
+      --green-border: #16a34a;
+
+      /* 便箋色 */
+      --note-class: #fef9c3;
+      --note-class-border: #eab308;
+      --note-asg: #e0f2fe;
+      --note-asg-border: #0ea5e9;
+      --note-done: #dcfce7;
+      --note-done-border: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior-y: none;
+    }
+
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: env(safe-area-inset-top) 12px calc(24px + env(safe-area-inset-bottom)) 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 頂部列 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 4px 2px;
+      gap: 8px;
+    }
+
+    .app-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sync-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #475569;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      border: none;
+    }
+    .sync-badge.synced { background: #dcfce7; color: #166534; }
+    .sync-badge.syncing { background: #fef3c7; color: #92400e; }
+    .sync-badge.error { background: #fee2e2; color: #991b1b; }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.94); }
+
+    /* 區塊容器 */
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .add-btn {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .add-btn:active { background: #f1f5f9; transform: scale(0.96); }
+    .add-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+    /* 左右滑動便箋列 */
+    .notes-track {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 4px 2px 10px;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .notes-track::-webkit-scrollbar { display: none; }
+
+    .note {
+      flex: 0 0 auto;
+      min-width: 118px;
+      max-width: 170px;
+      padding: 10px 30px 10px 12px;
+      border-radius: 12px;
+      position: relative;
+      cursor: pointer;
+      scroll-snap-align: start;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.15s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+      border: 2px solid transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .note.class-note {
+      background: var(--note-class);
+      border-color: #fde047;
+    }
+    .note.class-note.active {
+      border-color: #ca8a04;
+      box-shadow: 0 4px 12px rgba(202, 138, 4, 0.24);
+      transform: translateY(-2px);
+    }
+
+    .note.asg-note {
+      background: var(--note-asg);
+      border-color: #bae6fd;
+    }
+    .note.asg-note.active {
+      border-color: #0284c7;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.24);
+      transform: translateY(-2px);
+    }
+
+    /* 全部繳交完成時的便箋樣式變化 */
+    .note.asg-note.completed {
+      background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+      border-color: #4ade80;
+    }
+    .note.asg-note.completed.active {
+      border-color: #15803d;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.3);
+    }
+
+    .note-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #0f172a;
+    }
+
+    .note-meta {
+      margin-top: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .done-pill {
+      display: inline-block;
+      background: #16a34a;
+      color: #fff;
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .note-edit-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255, 255, 255, 0.65);
+      color: #475569;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .note-edit-btn:active { background: #fff; }
+
+    .empty-track {
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 14px 12px;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      width: 100%;
+      text-align: center;
+    }
+
+    /* 座號矩陣卡片 */
+    .matrix-card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .matrix-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .matrix-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .matrix-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .matrix-stats {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* 右上角 準時 / 補交 切換開關 */
+    .mode-switch {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-btn.active-ontime {
+      background: #16a34a;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
+    }
+    .mode-btn.active-late {
+      background: #f59e0b;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3);
+    }
+
+    /* 座號按鈕矩陣 */
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .seat-grid {
+        grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+        gap: 12px;
+      }
+    }
+
+    .seat-btn {
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      border: 2px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      color: #fff;
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: pan-y;
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+
+    .seat-btn.pressing {
+      transform: scale(0.91);
+      filter: brightness(0.92);
+    }
+
+    .seat-btn.rollback-flash {
+      animation: rollbackPulse 0.28s ease;
+    }
+
+    @keyframes rollbackPulse {
+      0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(15, 23, 42, 0.35); }
+      60% { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(15, 23, 42, 0); }
+      100% { transform: scale(1); }
+    }
+
+    .seat-btn.status-0 {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+    }
+    .seat-btn.status-1 {
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+    }
+    .seat-btn.status-2 {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+    }
+
+    .seat-num {
+      font-size: 1.35rem;
+      font-weight: 800;
+      line-height: 1.1;
+      pointer-events: none;
+    }
+
+    .seat-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      line-height: 1.3;
+      pointer-events: none;
+    }
+    .seat-tag.tag-fix {
+      background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+    .seat-tag.tag-ontime {
+      background: rgba(255, 255, 255, 0.25);
+      color: #fff;
+    }
+    .seat-tag.tag-late {
+      background: #fef08a;
+      color: #854d0e;
+    }
+
+    .matrix-hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: center;
+      padding-top: 4px;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    /* 彈窗 Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      width: 100%;
+      max-width: 380px;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .field input:focus { border-color: #3b82f6; }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: #0f172a; color: #fff; }
+    .btn-secondary { background: #f1f5f9; color: #334155; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 頂部列 -->
+    <header class="topbar">
+      <div class="app-title">📋 作業繳交追蹤</div>
+      <div class="topbar-actions">
+        <button id="syncBadge" class="sync-badge" title="點擊重新同步">尚未連線</button>
+        <button id="refreshBtn" class="icon-btn" title="從試算表重新載入">↻</button>
+        <button id="settingsBtn" class="icon-btn" title="資料庫連線設定">⚙</button>
+      </div>
+    </header>
+
+    <!-- 第一列：班級便箋 -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-title">班級</span>
+        <button id="addClassBtn" class="add-btn">＋ 新增班級</button>
+      </div>
+      <div id="classTrack" class="notes-track"></div>
+    </section>
+
+    <!-- 第二列：作業便箋 -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-title">作業項目</span>
+        <button id="addAsgBtn" class="add-btn" disabled>＋ 新增作業</button>
+      </div>
+      <div id="asgTrack" class="notes-track"></div>
+    </section>
+
+    <!-- 第三區：座號按鈕矩陣 -->
+    <section id="matrixCard" class="matrix-card">
+      <div class="empty-track">請先選擇班級與作業</div>
+    </section>
+  </div>
+
+  <!-- 班級編輯 Modal -->
+  <div id="classModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="classModalTitle">新增班級</h3>
+      <div class="field">
+        <label for="classNameInput">班級名稱</label>
+        <input id="classNameInput" type="text" placeholder="例如：五年甲班" />
+      </div>
+      <div class="field">
+        <label for="classCountInput">班級人數</label>
+        <input id="classCountInput" type="number" min="1" max="100" value="28" />
+      </div>
+      <div class="modal-actions">
+        <button id="deleteClassBtn" class="btn btn-danger" style="display:none;">刪除班級</button>
+        <button class="btn btn-secondary" data-close="classModal">取消</button>
+        <button id="saveClassBtn" class="btn btn-primary">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 作業編輯 Modal -->
+  <div id="asgModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="asgModalTitle">新增作業</h3>
+      <div class="field">
+        <label for="asgTitleInput">作業名稱</label>
+        <input id="asgTitleInput" type="text" placeholder="例如：數學習作 p.24" />
+      </div>
+      <div class="modal-actions">
+        <button id="deleteAsgBtn" class="btn btn-danger" style="display:none;">刪除作業</button>
+        <button class="btn btn-secondary" data-close="asgModal">取消</button>
+        <button id="saveAsgBtn" class="btn btn-primary">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 連線設定 Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>GAS 資料庫連線設定</h3>
+      <div class="field">
+        <label for="gasUrlInput">GAS 網頁應用程式網址（/exec 結尾）</label>
+        <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="field">
+        <label for="gasTokenInput">通關密語（與 Code.gs 一致）</label>
+        <input id="gasTokenInput" type="password" placeholder="輸入 SECRET_TOKEN" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" data-close="settingsModal">取消</button>
+        <button id="saveSettingsBtn" class="btn btn-primary">儲存並連線</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 可選：若想寫死在程式碼中免每次輸入，可填入下方兩欄 =====
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbymF9Zh81_yocoJW4YCE3uS4dtNnmMlOvTbi6PoiG0k2_Q5bko-ZuNZDOmr2Gegwf3X/exec';
+    const DEFAULT_TOKEN = '';
+
+    const STORAGE_KEY_CFG = 'hw_tracker_cfg_v1';
+    const LONG_PRESS_MS = 450;
+
+    // 狀態管理
+    const state = {
+      classes: [],
+      assignments: [],
+      selectedClassId: null,
+      selectedAsgId: null,
+      timingMode: 'ontime', // 'ontime' | 'late'
+      editingClassId: null,
+      editingAsgId: null,
+      syncStatus: 'idle'    // 'idle' | 'syncing' | 'synced' | 'error'
+    };
+
+    // 背景循序寫入佇列（確保快速連點不覆蓋、順序不錯亂）
+    const syncQueue = [];
+    let isFlushing = false;
+    let debounceTimer = null;
+
+    // DOM 元素
+    const el = {
+      syncBadge: document.getElementById('syncBadge'),
+      refreshBtn: document.getElementById('refreshBtn'),
+      settingsBtn: document.getElementById('settingsBtn'),
+      addClassBtn: document.getElementById('addClassBtn'),
+      addAsgBtn: document.getElementById('addAsgBtn'),
+      classTrack: document.getElementById('classTrack'),
+      asgTrack: document.getElementById('asgTrack'),
+      matrixCard: document.getElementById('matrixCard'),
+
+      classModal: document.getElementById('classModal'),
+      classModalTitle: document.getElementById('classModalTitle'),
+      classNameInput: document.getElementById('classNameInput'),
+      classCountInput: document.getElementById('classCountInput'),
+      deleteClassBtn: document.getElementById('deleteClassBtn'),
+      saveClassBtn: document.getElementById('saveClassBtn'),
+
+      asgModal: document.getElementById('asgModal'),
+      asgModalTitle: document.getElementById('asgModalTitle'),
+      asgTitleInput: document.getElementById('asgTitleInput'),
+      deleteAsgBtn: document.getElementById('deleteAsgBtn'),
+      saveAsgBtn: document.getElementById('saveAsgBtn'),
+
+      settingsModal: document.getElementById('settingsModal'),
+      gasUrlInput: document.getElementById('gasUrlInput'),
+      gasTokenInput: document.getElementById('gasTokenInput'),
+      saveSettingsBtn: document.getElementById('saveSettingsBtn')
+    };
+
+    // ===== 工具函式 =====
+    function getConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CFG) || '{}');
+        return {
+          url: saved.url || DEFAULT_GAS_URL,
+          token: saved.token || DEFAULT_TOKEN
+        };
+      } catch {
+        return { url: DEFAULT_GAS_URL, token: DEFAULT_TOKEN };
+      }
+    }
+
+    function saveConfig(url, token) {
+      localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify({ url: url.trim(), token: token.trim() }));
+    }
+
+    function genId(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getSelectedClass() {
+      return state.classes.find(c => c.id === state.selectedClassId) || null;
+    }
+
+    function getSelectedAsg() {
+      return state.assignments.find(a => a.id === state.selectedAsgId) || null;
+    }
+
+    function getClassAssignments(classId) {
+      return state.assignments
+        .filter(a => a.classId === classId)
+        .sort((a, b) => b.createdAt - a.createdAt);
+    }
+
+    function calcStats(asg, count) {
+      let done = 0, ontime = 0, late = 0, fix = 0, undone = 0;
+      const recs = asg.records || {};
+      for (let i = 1; i <= count; i++) {
+        const r = recs[String(i)];
+        const s = r ? r.s : 0;
+        if (s === 2) {
+          done++;
+          if (r.t === 'late') late++;
+          else ontime++;
+        } else if (s === 1) {
+          fix++;
+        } else {
+          undone++;
+        }
+      }
+      return { done, ontime, late, fix, undone, isAllDone: count > 0 && done === count };
+    }
+
+    function setSyncStatus(status, customText) {
+      state.syncStatus = status;
+      el.syncBadge.className = 'sync-badge ' + (status !== 'idle' ? status : '');
+      if (customText) {
+        el.syncBadge.textContent = customText;
+        return;
+      }
+      if (status === 'syncing') el.syncBadge.textContent = '⟳ 儲存中…';
+      else if (status === 'synced') el.syncBadge.textContent = '✓ 已同步';
+      else if (status === 'error') el.syncBadge.textContent = '⚠ 同步失敗（點此重試）';
+      else el.syncBadge.textContent = '尚未連線';
+    }
+
+    // ===== GAS API 溝通 =====
+    async function loadFromGAS() {
+      const cfg = getConfig();
+      if (!cfg.url) {
+        setSyncStatus('idle', '請先設定連線');
+        openSettingsModal();
+        return;
+      }
+
+      setSyncStatus('syncing', '⟳ 載入中…');
+      try {
+        const url = `${cfg.url}?token=${encodeURIComponent(cfg.token)}&_ts=${Date.now()}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '讀取失敗');
+
+        state.classes = data.classes || [];
+        state.assignments = data.assignments || [];
+
+        // 保留既有選取，或自動選取第一個班級與最新作業
+        if (!state.classes.some(c => c.id === state.selectedClassId)) {
+          state.selectedClassId = state.classes[0]?.id || null;
+        }
+        const clsAsgs = getClassAssignments(state.selectedClassId);
+        if (!clsAsgs.some(a => a.id === state.selectedAsgId)) {
+          state.selectedAsgId = clsAsgs[0]?.id || null;
+        }
+
+        setSyncStatus('synced');
+        renderAll();
+      } catch (err) {
+        console.error(err);
+        setSyncStatus('error', '⚠ 載入失敗（點此重試）');
+      }
+    }
+
+    function enqueueMutation(action, payload, coalesceKey = null, delayMs = 0) {
+      if (coalesceKey) {
+        const idx = syncQueue.findIndex(item => item.coalesceKey === coalesceKey);
+        if (idx !== -1) syncQueue.splice(idx, 1);
+      }
+      syncQueue.push({ action, payload, coalesceKey });
+      setSyncStatus('syncing');
+
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(flushQueue, delayMs);
+    }
+
+    async function flushQueue() {
+      if (isFlushing || syncQueue.length === 0) return;
+      const cfg = getConfig();
+      if (!cfg.url) {
+        setSyncStatus('error', '⚠ 尚未設定網址');
+        return;
+      }
+
+      isFlushing = true;
+      setSyncStatus('syncing');
+
+      try {
+        while (syncQueue.length > 0) {
+          const task = syncQueue[0];
+          const res = await fetch(cfg.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              token: cfg.token,
+              action: task.action,
+              payload: task.payload
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || '寫入失敗');
+          syncQueue.shift();
+        }
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error(err);
+        setSyncStatus('error');
+      } finally {
+        isFlushing = false;
+      }
+    }
+
+    // ===== 畫面渲染 =====
+    function renderAll() {
+      renderClasses();
+      renderAssignments();
+      renderMatrix();
+    }
+
+    function renderClasses() {
+      el.addAsgBtn.disabled = !state.selectedClassId;
+
+      if (state.classes.length === 0) {
+        el.classTrack.innerHTML = `<div class="empty-track">尚無班級，點擊右上角「＋ 新增班級」開始建立</div>`;
+        return;
+      }
+
+      el.classTrack.innerHTML = state.classes.map(cls => {
+        const active = cls.id === state.selectedClassId ? 'active' : '';
+        return `
+          <div class="note class-note ${active}" data-class-id="${escapeHtml(cls.id)}">
+            <div class="note-title">${escapeHtml(cls.name)}</div>
+            <div class="note-meta">${cls.count} 人</div>
+            <button class="note-edit-btn" data-edit-class="${escapeHtml(cls.id)}" title="編輯班級">✎</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAssignments() {
+      const cls = getSelectedClass();
+      if (!cls) {
+        el.asgTrack.innerHTML = `<div class="empty-track">請先選擇班級</div>`;
+        return;
+      }
+
+      const list = getClassAssignments(cls.id);
+      if (list.length === 0) {
+        el.asgTrack.innerHTML = `<div class="empty-track">此班級尚無作業，點擊右上角「＋ 新增作業」</div>`;
+        return;
+      }
+
+      el.asgTrack.innerHTML = list.map(asg => {
+        const active = asg.id === state.selectedAsgId ? 'active' : '';
+        const st = calcStats(asg, cls.count);
+        const doneClass = st.isAllDone ? 'completed' : '';
+        const metaHtml = st.isAllDone
+          ? `<span class="done-pill">✓ 全部完成</span>`
+          : `完成 ${st.done} / ${cls.count}`;
+
+        return `
+          <div class="note asg-note ${active} ${doneClass}" data-asg-id="${escapeHtml(asg.id)}">
+            <div class="note-title">${escapeHtml(asg.title)}</div>
+            <div class="note-meta">${metaHtml}</div>
+            <button class="note-edit-btn" data-edit-asg="${escapeHtml(asg.id)}" title="編輯作業">✎</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMatrix() {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+
+      if (!cls || !asg) {
+        el.matrixCard.innerHTML = `<div class="empty-track">請選擇班級與作業以顯示座號矩陣</div>`;
+        return;
+      }
+
+      const st = calcStats(asg, cls.count);
+      const recs = asg.records || {};
+      let seatsHtml = '';
+
+      for (let num = 1; num <= cls.count; num++) {
+        const r = recs[String(num)];
+        const s = r ? r.s : 0;
+        const t = r ? r.t : '';
+        let tagHtml = '';
+
+        if (s === 1) {
+          tagHtml = `<span class="seat-tag tag-fix">待訂正</span>`;
+        } else if (s === 2) {
+          tagHtml = t === 'late'
+            ? `<span class="seat-tag tag-late">補交</span>`
+            : `<span class="seat-tag tag-ontime">準時</span>`;
+        }
+
+        seatsHtml += `
+          <div class="seat-btn status-${s}" data-seat="${num}" role="button" aria-label="座號 ${num}">
+            <span class="seat-num">${num}</span>
+            ${tagHtml}
+          </div>
+        `;
+      }
+
+      const ontimeActive = state.timingMode === 'ontime' ? 'active-ontime' : '';
+      const lateActive = state.timingMode === 'late' ? 'active-late' : '';
+
+      el.matrixCard.innerHTML = `
+        <div class="matrix-header">
+          <div class="matrix-info">
+            <div class="matrix-title">${escapeHtml(cls.name)} · ${escapeHtml(asg.title)}</div>
+            <div class="matrix-stats">
+              已完成 ${st.done}/${cls.count}（準時 ${st.ontime}、補交 ${st.late}）｜待訂正 ${st.fix}｜未完成 ${st.undone}
+            </div>
+          </div>
+          <div class="mode-switch" role="group" aria-label="繳交時段">
+            <button class="mode-btn ${ontimeActive}" data-mode="ontime">準時</button>
+            <button class="mode-btn ${lateActive}" data-mode="late">補交</button>
+          </div>
+        </div>
+        <div id="seatGrid" class="seat-grid">${seatsHtml}</div>
+        <div class="matrix-hint">短按：未完成（紅）→ 待訂正（藍）→ 已完成（綠）｜長按：退回前一步</div>
+      `;
+
+      bindSeatGridEvents();
+    }
+
+    // ===== 座號按鈕互動（支援觸控長按＋防滑動誤觸）=====
+    function bindSeatGridEvents() {
+      const grid = document.getElementById('seatGrid');
+      if (!grid) return;
+
+      grid.addEventListener('contextmenu', e => e.preventDefault());
+
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let moved = false;
+      let longTriggered = false;
+      let activeBtn = null;
+
+      function clearPress() {
+        clearTimeout(timer);
+        timer = null;
+        if (activeBtn) {
+          activeBtn.classList.remove('pressing');
+          activeBtn = null;
+        }
+      }
+
+      grid.addEventListener('pointerdown', e => {
+        const btn = e.target.closest('.seat-btn');
+        if (!btn) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+        activeBtn = btn;
+        startX = e.clientX;
+        startY = e.clientY;
+        moved = false;
+        longTriggered = false;
+        btn.classList.add('pressing');
+
+        const seatNum = Number(btn.dataset.seat);
+        timer = setTimeout(() => {
+          if (!moved && activeBtn) {
+            longTriggered = true;
+            activeBtn.classList.remove('pressing');
+            if (navigator.vibrate) navigator.vibrate(35);
+            handleSeatChange(seatNum, 'backward');
+          }
+        }, LONG_PRESS_MS);
+      });
+
+      grid.addEventListener('pointermove', e => {
+        if (!activeBtn) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          moved = true;
+          clearPress();
+        }
+      });
+
+      grid.addEventListener('pointerup', () => {
+        if (!activeBtn) return;
+        const seatNum = Number(activeBtn.dataset.seat);
+        const shouldTap = !moved && !longTriggered;
+        clearPress();
+        if (shouldTap) {
+          handleSeatChange(seatNum, 'forward');
+        }
+      });
+
+      grid.addEventListener('pointercancel', clearPress);
+      grid.addEventListener('pointerleave', e => {
+        if (e.pointerType === 'mouse') clearPress();
+      });
+    }
+
+    function handleSeatChange(seatNum, direction) {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg) return;
+
+      if (!asg.records) asg.records = {};
+      const key = String(seatNum);
+      const curr = asg.records[key] || { s: 0, t: '' };
+      let nextS = curr.s;
+      let nextT = curr.t;
+
+      if (direction === 'forward') {
+        if (curr.s === 0) {
+          nextS = 1;
+          nextT = '';
+        } else if (curr.s === 1) {
+          nextS = 2;
+          nextT = state.timingMode; // 切換成已完成當下，寫入目前選中的準時／補交
+        } else {
+          // 已完成狀態下短按不變動（須靠長按退回）
+          return;
+        }
+      } else {
+        // 長按往回退一步
+        if (curr.s === 2) {
+          nextS = 1;
+          nextT = '';
+        } else if (curr.s === 1) {
+          nextS = 0;
+          nextT = '';
+        } else {
+          return;
+        }
+      }
+
+      if (nextS === 0) {
+        delete asg.records[key];
+      } else {
+        asg.records[key] = { s: nextS, t: nextT };
+      }
+
+      // 立即更新畫面（含作業便箋的完成進度與變色）
+      renderAssignments();
+      renderMatrix();
+
+      // 若是長按退回，加上短暫視覺回饋動畫
+      if (direction === 'backward') {
+        const updatedBtn = document.querySelector(`.seat-btn[data-seat="${seatNum}"]`);
+        if (updatedBtn) updatedBtn.classList.add('rollback-flash');
+      }
+
+      // 背景非同步存檔（650ms 內連續點擊會自動合併成一次請求）
+      enqueueMutation(
+        'saveRecords',
+        {
+          assignmentId: asg.id,
+          classCount: cls.count,
+          records: JSON.parse(JSON.stringify(asg.records))
+        },
+        `records_${asg.id}`,
+        650
+      );
+    }
+
+    // ===== 事件監聽 =====
+    // 班級便箋點擊與編輯
+    el.classTrack.addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-class]');
+      if (editBtn) {
+        e.stopPropagation();
+        openClassModal(editBtn.dataset.editClass);
+        return;
+      }
+      const note = e.target.closest('[data-class-id]');
+      if (!note) return;
+
+      state.selectedClassId = note.dataset.classId;
+      const list = getClassAssignments(state.selectedClassId);
+      state.selectedAsgId = list[0]?.id || null;
+      renderAll();
+      el.asgTrack.scrollTo({ left: 0, behavior: 'smooth' });
+    });
+
+    // 作業便箋點擊與編輯
+    el.asgTrack.addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-asg]');
+      if (editBtn) {
+        e.stopPropagation();
+        openAsgModal(editBtn.dataset.editAsg);
+        return;
+      }
+      const note = e.target.closest('[data-asg-id]');
+      if (!note) return;
+
+      state.selectedAsgId = note.dataset.asgId;
+      renderAssignments();
+      renderMatrix();
+    });
+
+    // 切換 準時 / 補交
+    el.matrixCard.addEventListener('click', e => {
+      const modeBtn = e.target.closest('[data-mode]');
+      if (!modeBtn) return;
+      state.timingMode = modeBtn.dataset.mode;
+      renderMatrix();
+    });
+
+    // Modal 開關
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.close).classList.remove('open');
+      });
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach(bg => {
+      bg.addEventListener('click', e => {
+        if (e.target === bg) bg.classList.remove('open');
+      });
+    });
+
+    // 班級新增／編輯／刪除
+    function openClassModal(classId = null) {
+      state.editingClassId = classId;
+      if (classId) {
+        const cls = state.classes.find(c => c.id === classId);
+        if (!cls) return;
+        el.classModalTitle.textContent = '編輯班級';
+        el.classNameInput.value = cls.name;
+        el.classCountInput.value = cls.count;
+        el.deleteClassBtn.style.display = 'inline-block';
+      } else {
+        el.classModalTitle.textContent = '新增班級';
+        el.classNameInput.value = '';
+        el.classCountInput.value = 28;
+        el.deleteClassBtn.style.display = 'none';
+      }
+      el.classModal.classList.add('open');
+      el.classNameInput.focus();
+    }
+
+    el.addClassBtn.addEventListener('click', () => openClassModal(null));
+
+    el.saveClassBtn.addEventListener('click', () => {
+      const name = el.classNameInput.value.trim();
+      const count = Math.max(1, Math.min(100, parseInt(el.classCountInput.value, 10) || 1));
+      if (!name) return alert('請輸入班級名稱');
+
+      let target;
+      if (state.editingClassId) {
+        target = state.classes.find(c => c.id === state.editingClassId);
+        if (target) {
+          target.name = name;
+          target.count = count;
+        }
+      } else {
+        target = { id: genId('cls'), name, count, createdAt: Date.now() };
+        state.classes.push(target);
+        state.selectedClassId = target.id;
+        state.selectedAsgId = null;
+      }
+
+      el.classModal.classList.remove('open');
+      renderAll();
+      enqueueMutation('upsertClass', { ...target }, null, 0);
+    });
+
+    el.deleteClassBtn.addEventListener('click', () => {
+      const cls = state.classes.find(c => c.id === state.editingClassId);
+      if (!cls) return;
+      if (!confirm(`確定要刪除「${cls.name}」以及該班所有作業紀錄嗎？`)) return;
+
+      const delId = cls.id;
+      state.classes = state.classes.filter(c => c.id !== delId);
+      state.assignments = state.assignments.filter(a => a.classId !== delId);
+
+      if (state.selectedClassId === delId) {
+        state.selectedClassId = state.classes[0]?.id || null;
+        const list = getClassAssignments(state.selectedClassId);
+        state.selectedAsgId = list[0]?.id || null;
+      }
+
+      el.classModal.classList.remove('open');
+      renderAll();
+      enqueueMutation('deleteClass', { id: delId }, null, 0);
+    });
+
+    // 作業新增／編輯／刪除
+    function openAsgModal(asgId = null) {
+      state.editingAsgId = asgId;
+      if (asgId) {
+        const asg = state.assignments.find(a => a.id === asgId);
+        if (!asg) return;
+        el.asgModalTitle.textContent = '編輯作業';
+        el.asgTitleInput.value = asg.title;
+        el.deleteAsgBtn.style.display = 'inline-block';
+      } else {
+        el.asgModalTitle.textContent = '新增作業';
+        el.asgTitleInput.value = '';
+        el.deleteAsgBtn.style.display = 'none';
+      }
+      el.asgModal.classList.add('open');
+      el.asgTitleInput.focus();
+    }
+
+    el.addAsgBtn.addEventListener('click', () => {
+      if (!state.selectedClassId) return;
+      openAsgModal(null);
+    });
+
+    el.saveAsgBtn.addEventListener('click', () => {
+      const title = el.asgTitleInput.value.trim();
+      if (!title) return alert('請輸入作業名稱');
+
+      let target;
+      if (state.editingAsgId) {
+        target = state.assignments.find(a => a.id === state.editingAsgId);
+        if (target) target.title = title;
+      } else {
+        target = {
+          id: genId('asg'),
+          classId: state.selectedClassId,
+          title,
+          createdAt: Date.now(),
+          records: {}
+        };
+        state.assignments.unshift(target);
+        state.selectedAsgId = target.id;
+      }
+
+      el.asgModal.classList.remove('open');
+      renderAll();
+      el.asgTrack.scrollTo({ left: 0, behavior: 'smooth' });
+      enqueueMutation('upsertAssignment', {
+        id: target.id,
+        classId: target.classId,
+        title: target.title,
+        createdAt: target.createdAt,
+        records: target.records
+      }, null, 0);
+    });
+
+    el.deleteAsgBtn.addEventListener('click', () => {
+      const asg = state.assignments.find(a => a.id === state.editingAsgId);
+      if (!asg) return;
+      if (!confirm(`確定要刪除作業「${asg.title}」嗎？`)) return;
+
+      const delId = asg.id;
+      state.assignments = state.assignments.filter(a => a.id !== delId);
+      if (state.selectedAsgId === delId) {
+        const list = getClassAssignments(state.selectedClassId);
+        state.selectedAsgId = list[0]?.id || null;
+      }
+
+      el.asgModal.classList.remove('open');
+      renderAll();
+      enqueueMutation('deleteAssignment', { id: delId }, null, 0);
+    });
+
+    // 連線設定與重試
+    function openSettingsModal() {
+      const cfg = getConfig();
+      el.gasUrlInput.value = cfg.url;
+      el.gasTokenInput.value = cfg.token;
+      el.settingsModal.classList.add('open');
+    }
+
+    el.settingsBtn.addEventListener('click', openSettingsModal);
+
+    el.saveSettingsBtn.addEventListener('click', () => {
+      const url = el.gasUrlInput.value.trim();
+      const token = el.gasTokenInput.value.trim();
+      if (!url) return alert('請輸入 GAS 網頁應用程式網址');
+      saveConfig(url, token);
+      el.settingsModal.classList.remove('open');
+      loadFromGAS();
+    });
+
+    el.refreshBtn.addEventListener('click', () => {
+      if (syncQueue.length > 0) flushQueue();
+      else loadFromGAS();
+    });
+
+    el.syncBadge.addEventListener('click', () => {
+      if (state.syncStatus === 'error') {
+        if (syncQueue.length > 0) flushQueue();
+        else loadFromGAS();
+      } else if (state.syncStatus === 'idle') {
+        openSettingsModal();
+      }
+    });
+
+    // 離開前若有尚未送出的變更，提醒使用者
+    window.addEventListener('beforeunload', e => {
+      if (syncQueue.length > 0 || isFlushing) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // 啟動初始化
+    loadFromGAS();
+  </script>
+</body>
+</html>
