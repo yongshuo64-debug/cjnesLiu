@@ -9,6 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#f8fafc" />
   <title>學生作業繳交追蹤</title>
+  <!-- 匯出標準 .xlsx 用 -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -17,7 +19,7 @@
       --muted: #64748b;
       --border: #e2e8f0;
 
-      /* 狀態色 */
+      /* 繳交狀態色 */
       --red-bg: #ef4444;
       --red-border: #dc2626;
       --blue-bg: #3b82f6;
@@ -27,11 +29,7 @@
 
       /* 便箋色 */
       --note-class: #fef9c3;
-      --note-class-border: #eab308;
       --note-asg: #e0f2fe;
-      --note-asg-border: #0ea5e9;
-      --note-done: #dcfce7;
-      --note-done-border: #22c55e;
     }
 
     * {
@@ -262,7 +260,7 @@
       text-align: center;
     }
 
-    /* 座號矩陣卡片 */
+    /* 矩陣卡片共用樣式 */
     .matrix-card {
       background: var(--surface);
       border-radius: 16px;
@@ -333,7 +331,29 @@
       box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3);
     }
 
-    /* 座號按鈕矩陣 */
+    /* 匯出 Excel 按鈕 */
+    .export-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid #15803d;
+      background: #16a34a;
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22);
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+    .export-btn:active {
+      transform: scale(0.95);
+      filter: brightness(0.94);
+    }
+
+    /* 座號按鈕矩陣（繳交狀態＆成績共用網格） */
     .seat-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
@@ -381,18 +401,9 @@
       100% { transform: scale(1); }
     }
 
-    .seat-btn.status-0 {
-      background: var(--red-bg);
-      border-color: var(--red-border);
-    }
-    .seat-btn.status-1 {
-      background: var(--blue-bg);
-      border-color: var(--blue-border);
-    }
-    .seat-btn.status-2 {
-      background: var(--green-bg);
-      border-color: var(--green-border);
-    }
+    .seat-btn.status-0 { background: var(--red-bg); border-color: var(--red-border); }
+    .seat-btn.status-1 { background: var(--blue-bg); border-color: var(--blue-border); }
+    .seat-btn.status-2 { background: var(--green-bg); border-color: var(--green-border); }
 
     .seat-num {
       font-size: 1.35rem;
@@ -409,18 +420,65 @@
       line-height: 1.3;
       pointer-events: none;
     }
-    .seat-tag.tag-fix {
-      background: rgba(255, 255, 255, 0.22);
-      color: #fff;
+    .seat-tag.tag-fix { background: rgba(255, 255, 255, 0.22); color: #fff; }
+    .seat-tag.tag-ontime { background: rgba(255, 255, 255, 0.25); color: #fff; }
+    .seat-tag.tag-late { background: #fef08a; color: #854d0e; }
+
+    /* 成績按鈕 */
+    .score-btn {
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+      padding: 4px;
     }
-    .seat-tag.tag-ontime {
-      background: rgba(255, 255, 255, 0.25);
-      color: #fff;
+    .score-btn:active { transform: scale(0.94); }
+
+    .score-btn.has-score {
+      background: #eef2ff;
+      border-color: #818cf8;
     }
-    .seat-tag.tag-late {
-      background: #fef08a;
-      color: #854d0e;
+
+    .score-btn.selected {
+      background: #dbeafe;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+      transform: translateY(-1px);
     }
+
+    .score-seat {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      line-height: 1;
+      pointer-events: none;
+    }
+    .score-btn.selected .score-seat { color: #1d4ed8; }
+
+    .score-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #94a3b8;
+      line-height: 1.2;
+      pointer-events: none;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .score-btn.has-score .score-val { color: #1e3a8a; }
+    .score-btn.selected .score-val { color: #1d4ed8; }
 
     .matrix-hint {
       font-size: 0.76rem;
@@ -428,6 +486,174 @@
       text-align: center;
       padding-top: 4px;
       border-top: 1px solid #f1f5f9;
+    }
+
+    /* 頁面下方固定／智慧滑出實體數字鍵盤 */
+    .keypad-anchor {
+      width: 100%;
+    }
+
+    .numpad {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    /* 當點擊成績按鈕且鍵盤原本在畫面外時，滑上來浮動於底部 */
+    .numpad.floating {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: min(100%, 960px);
+      z-index: 80;
+      border-radius: 18px 18px 0 0;
+      border-bottom: none;
+      padding-bottom: calc(14px + env(safe-area-inset-bottom));
+      box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.18);
+      animation: slideUpKeypad 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes slideUpKeypad {
+      from { transform: translate(-50%, 100%); }
+      to { transform: translate(-50%, 0); }
+    }
+
+    .numpad-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .numpad-bar.warn-flash {
+      animation: barWarn 0.35s ease;
+    }
+    @keyframes barWarn {
+      0%, 100% { background: #f8fafc; }
+      50% { background: #fef3c7; }
+    }
+
+    .numpad-status {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .numpad-seat-label {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .numpad-display {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #1d4ed8;
+      padding: 1px 8px;
+      border-radius: 6px;
+      min-width: 44px;
+      text-align: center;
+    }
+    .numpad-display.replace-ready {
+      background: #dbeafe;
+    }
+    .numpad-display.empty {
+      color: #94a3b8;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .numpad-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .bar-mini-btn {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .bar-mini-btn:active { background: #f1f5f9; }
+    .bar-mini-btn.dock-btn {
+      display: none;
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    .numpad.floating .bar-mini-btn.dock-btn {
+      display: inline-block;
+    }
+
+    .numpad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .key-btn {
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 1.25rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background 0.08s ease;
+    }
+    .key-btn:active {
+      transform: scale(0.95);
+      background: #e2e8f0;
+    }
+
+    .key-btn.key-action {
+      font-size: 0.92rem;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .key-btn.key-danger {
+      font-size: 0.92rem;
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+    .key-btn.key-next {
+      font-size: 0.95rem;
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #fff;
+      grid-row: span 2;
+      height: auto;
+    }
+    .key-btn.key-next:active {
+      background: #1d4ed8;
     }
 
     /* 彈窗 Modal */
@@ -534,10 +760,48 @@
       <div id="asgTrack" class="notes-track"></div>
     </section>
 
-    <!-- 第三區：座號按鈕矩陣 -->
+    <!-- 第三區：繳交狀態按鈕矩陣 -->
     <section id="matrixCard" class="matrix-card">
       <div class="empty-track">請先選擇班級與作業</div>
     </section>
+
+    <!-- 第四區：成績輸入矩陣（獨立於狀態） -->
+    <section id="scoreCard" class="matrix-card" style="display:none;"></section>
+
+    <!-- 第五區：常駐於頁面下方的實體數字鍵盤（僅點擊成績格且鍵盤在畫面外時滑上來） -->
+    <div id="keypadAnchor" class="keypad-anchor" style="display:none;">
+      <div id="numpad" class="numpad">
+        <div id="numpadBar" class="numpad-bar">
+          <div class="numpad-status">
+            <span id="numpadSeatLabel" class="numpad-seat-label">尚未選取座號</span>
+            <span id="numpadDisplay" class="numpad-display empty">點上方座號輸入成績</span>
+          </div>
+          <div class="numpad-bar-actions">
+            <button type="button" class="bar-mini-btn" data-key="prev">◀ 上一號</button>
+            <button type="button" class="bar-mini-btn dock-btn" data-key="dock">收起</button>
+          </div>
+        </div>
+        <div class="numpad-grid">
+          <button type="button" class="key-btn" data-key="7">7</button>
+          <button type="button" class="key-btn" data-key="8">8</button>
+          <button type="button" class="key-btn" data-key="9">9</button>
+          <button type="button" class="key-btn key-action" data-key="backspace">⌫ 退格</button>
+
+          <button type="button" class="key-btn" data-key="4">4</button>
+          <button type="button" class="key-btn" data-key="5">5</button>
+          <button type="button" class="key-btn" data-key="6">6</button>
+          <button type="button" class="key-btn key-danger" data-key="clear">清除</button>
+
+          <button type="button" class="key-btn" data-key="1">1</button>
+          <button type="button" class="key-btn" data-key="2">2</button>
+          <button type="button" class="key-btn" data-key="3">3</button>
+          <button type="button" class="key-btn key-next" data-key="next">下一號<br>▶</button>
+
+          <button type="button" class="key-btn" data-key="0" style="grid-column: span 2;">0</button>
+          <button type="button" class="key-btn" data-key=".">.</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- 班級編輯 Modal -->
@@ -609,13 +873,16 @@
       assignments: [],
       selectedClassId: null,
       selectedAsgId: null,
-      timingMode: 'ontime', // 'ontime' | 'late'
+      timingMode: 'ontime',     // 'ontime' | 'late'
+      selectedScoreSeat: null,  // 目前正在填寫成績的座號
+      replaceOnNextDigit: false,// 剛選取已有成績的座號時，按數字直接覆寫
+      keypadFloating: false,    // 鍵盤是否已從畫面外移上來
       editingClassId: null,
       editingAsgId: null,
-      syncStatus: 'idle'    // 'idle' | 'syncing' | 'synced' | 'error'
+      syncStatus: 'idle'        // 'idle' | 'syncing' | 'synced' | 'error'
     };
 
-    // 背景循序寫入佇列（確保快速連點不覆蓋、順序不錯亂）
+    // 背景循序寫入佇列
     const syncQueue = [];
     let isFlushing = false;
     let debounceTimer = null;
@@ -630,6 +897,13 @@
       classTrack: document.getElementById('classTrack'),
       asgTrack: document.getElementById('asgTrack'),
       matrixCard: document.getElementById('matrixCard'),
+      scoreCard: document.getElementById('scoreCard'),
+
+      keypadAnchor: document.getElementById('keypadAnchor'),
+      numpad: document.getElementById('numpad'),
+      numpadBar: document.getElementById('numpadBar'),
+      numpadSeatLabel: document.getElementById('numpadSeatLabel'),
+      numpadDisplay: document.getElementById('numpadDisplay'),
 
       classModal: document.getElementById('classModal'),
       classModalTitle: document.getElementById('classModalTitle'),
@@ -693,23 +967,58 @@
         .sort((a, b) => b.createdAt - a.createdAt);
     }
 
+    function getSeatRecord(asg, seatNum) {
+      const r = (asg.records && asg.records[String(seatNum)]) || {};
+      return {
+        s: Number(r.s) || 0,
+        t: r.t || '',
+        g: (r.g !== undefined && r.g !== null) ? String(r.g) : ''
+      };
+    }
+
+    function setSeatRecord(asg, seatNum, rec) {
+      if (!asg.records) asg.records = {};
+      const key = String(seatNum);
+      const s = Number(rec.s) || 0;
+      const t = s === 2 ? (rec.t || 'ontime') : '';
+      const g = (rec.g !== undefined && rec.g !== null) ? String(rec.g) : '';
+
+      if (s === 0 && g === '') {
+        delete asg.records[key];
+      } else {
+        const obj = { s, t };
+        if (g !== '') obj.g = g;
+        asg.records[key] = obj;
+      }
+    }
+
     function calcStats(asg, count) {
       let done = 0, ontime = 0, late = 0, fix = 0, undone = 0;
-      const recs = asg.records || {};
+      let scoredCount = 0, scoreSum = 0;
       for (let i = 1; i <= count; i++) {
-        const r = recs[String(i)];
-        const s = r ? r.s : 0;
-        if (s === 2) {
+        const r = getSeatRecord(asg, i);
+        if (r.s === 2) {
           done++;
           if (r.t === 'late') late++;
           else ontime++;
-        } else if (s === 1) {
+        } else if (r.s === 1) {
           fix++;
         } else {
           undone++;
         }
+
+        const cleanG = r.g.replace(/\.$/, '');
+        if (cleanG !== '' && !isNaN(Number(cleanG))) {
+          scoredCount++;
+          scoreSum += Number(cleanG);
+        }
       }
-      return { done, ontime, late, fix, undone, isAllDone: count > 0 && done === count };
+      const avg = scoredCount > 0 ? (scoreSum / scoredCount).toFixed(1) : '—';
+      return {
+        done, ontime, late, fix, undone,
+        isAllDone: count > 0 && done === count,
+        scoredCount, avg
+      };
     }
 
     function setSyncStatus(status, customText) {
@@ -744,13 +1053,13 @@
         state.classes = data.classes || [];
         state.assignments = data.assignments || [];
 
-        // 保留既有選取，或自動選取第一個班級與最新作業
         if (!state.classes.some(c => c.id === state.selectedClassId)) {
           state.selectedClassId = state.classes[0]?.id || null;
         }
         const clsAsgs = getClassAssignments(state.selectedClassId);
         if (!clsAsgs.some(a => a.id === state.selectedAsgId)) {
           state.selectedAsgId = clsAsgs[0]?.id || null;
+          resetScoreSelection();
         }
 
         setSyncStatus('synced');
@@ -809,11 +1118,25 @@
       }
     }
 
+    function scheduleSaveRecords(cls, asg) {
+      enqueueMutation(
+        'saveRecords',
+        {
+          assignmentId: asg.id,
+          classCount: cls.count,
+          records: JSON.parse(JSON.stringify(asg.records || {}))
+        },
+        `records_${asg.id}`,
+        650
+      );
+    }
+
     // ===== 畫面渲染 =====
     function renderAll() {
       renderClasses();
       renderAssignments();
       renderMatrix();
+      renderScoreMatrix();
     }
 
     function renderClasses() {
@@ -877,25 +1200,22 @@
       }
 
       const st = calcStats(asg, cls.count);
-      const recs = asg.records || {};
       let seatsHtml = '';
 
       for (let num = 1; num <= cls.count; num++) {
-        const r = recs[String(num)];
-        const s = r ? r.s : 0;
-        const t = r ? r.t : '';
+        const r = getSeatRecord(asg, num);
         let tagHtml = '';
 
-        if (s === 1) {
+        if (r.s === 1) {
           tagHtml = `<span class="seat-tag tag-fix">待訂正</span>`;
-        } else if (s === 2) {
-          tagHtml = t === 'late'
+        } else if (r.s === 2) {
+          tagHtml = r.t === 'late'
             ? `<span class="seat-tag tag-late">補交</span>`
             : `<span class="seat-tag tag-ontime">準時</span>`;
         }
 
         seatsHtml += `
-          <div class="seat-btn status-${s}" data-seat="${num}" role="button" aria-label="座號 ${num}">
+          <div class="seat-btn status-${r.s}" data-seat="${num}" role="button" aria-label="座號 ${num}">
             <span class="seat-num">${num}</span>
             ${tagHtml}
           </div>
@@ -925,7 +1245,104 @@
       bindSeatGridEvents();
     }
 
-    // ===== 座號按鈕互動（支援觸控長按＋防滑動誤觸）=====
+    function renderScoreMatrix() {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+
+      if (!cls || !asg) {
+        el.scoreCard.style.display = 'none';
+        el.keypadAnchor.style.display = 'none';
+        undockKeypad();
+        return;
+      }
+
+      // 若人數縮小導致已選座號超出範圍則清空
+      if (state.selectedScoreSeat && state.selectedScoreSeat > cls.count) {
+        state.selectedScoreSeat = null;
+      }
+
+      const st = calcStats(asg, cls.count);
+      let scoresHtml = '';
+
+      for (let num = 1; num <= cls.count; num++) {
+        const r = getSeatRecord(asg, num);
+        const hasScore = r.g !== '';
+        const isSelected = state.selectedScoreSeat === num;
+        scoresHtml += `
+          <button type="button"
+            class="score-btn ${hasScore ? 'has-score' : ''} ${isSelected ? 'selected' : ''}"
+            data-score-seat="${num}"
+            aria-label="座號 ${num} 成績">
+            <span class="score-seat">${num} 號</span>
+            <span class="score-val">${hasScore ? escapeHtml(r.g) : '—'}</span>
+          </button>
+        `;
+      }
+
+      el.scoreCard.style.display = 'flex';
+      el.scoreCard.innerHTML = `
+        <div class="matrix-header">
+          <div class="matrix-info">
+            <div class="matrix-title">成績登錄</div>
+            <div id="scoreStatsText" class="matrix-stats">
+              已登錄 ${st.scoredCount}/${cls.count} 人｜平均：${st.avg}
+            </div>
+          </div>
+          <button type="button" id="exportExcelBtn" class="export-btn">📥 匯出 Excel</button>
+        </div>
+        <div id="scoreGrid" class="seat-grid">${scoresHtml}</div>
+        <div class="matrix-hint">點擊座號後使用下方數字鍵盤輸入（支援小數，與上方繳交狀態獨立）</div>
+      `;
+
+      el.keypadAnchor.style.display = 'block';
+      updateNumpadDisplay();
+    }
+
+    // 局部更新單一成績格與統計（快速連續輸入時避免整區重繪閃爍）
+    function syncScoreSeatUI(seatNum) {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg) return;
+
+      const r = getSeatRecord(asg, seatNum);
+      const btn = el.scoreCard.querySelector(`.score-btn[data-score-seat="${seatNum}"]`);
+      if (btn) {
+        const hasScore = r.g !== '';
+        btn.classList.toggle('has-score', hasScore);
+        const valEl = btn.querySelector('.score-val');
+        if (valEl) valEl.textContent = hasScore ? r.g : '—';
+      }
+
+      const st = calcStats(asg, cls.count);
+      const statsEl = document.getElementById('scoreStatsText');
+      if (statsEl) {
+        statsEl.textContent = `已登錄 ${st.scoredCount}/${cls.count} 人｜平均：${st.avg}`;
+      }
+
+      updateNumpadDisplay();
+    }
+
+    function updateNumpadDisplay() {
+      const asg = getSelectedAsg();
+      if (!asg || !state.selectedScoreSeat) {
+        el.numpadSeatLabel.textContent = '尚未選取座號';
+        el.numpadDisplay.textContent = '點上方座號輸入成績';
+        el.numpadDisplay.className = 'numpad-display empty';
+        return;
+      }
+
+      const r = getSeatRecord(asg, state.selectedScoreSeat);
+      el.numpadSeatLabel.textContent = `座號 ${state.selectedScoreSeat} 號`;
+      if (r.g === '') {
+        el.numpadDisplay.textContent = '—';
+        el.numpadDisplay.className = 'numpad-display empty';
+      } else {
+        el.numpadDisplay.textContent = r.g;
+        el.numpadDisplay.className = 'numpad-display' + (state.replaceOnNextDigit ? ' replace-ready' : '');
+      }
+    }
+
+    // ===== 繳交狀態按鈕互動（支援觸控長按＋防滑動誤觸）=====
     function bindSeatGridEvents() {
       const grid = document.getElementById('seatGrid');
       if (!grid) return;
@@ -1000,9 +1417,7 @@
       const asg = getSelectedAsg();
       if (!cls || !asg) return;
 
-      if (!asg.records) asg.records = {};
-      const key = String(seatNum);
-      const curr = asg.records[key] || { s: 0, t: '' };
+      const curr = getSeatRecord(asg, seatNum);
       let nextS = curr.s;
       let nextT = curr.t;
 
@@ -1012,13 +1427,11 @@
           nextT = '';
         } else if (curr.s === 1) {
           nextS = 2;
-          nextT = state.timingMode; // 切換成已完成當下，寫入目前選中的準時／補交
+          nextT = state.timingMode;
         } else {
-          // 已完成狀態下短按不變動（須靠長按退回）
           return;
         }
       } else {
-        // 長按往回退一步
         if (curr.s === 2) {
           nextS = 1;
           nextT = '';
@@ -1030,37 +1443,264 @@
         }
       }
 
-      if (nextS === 0) {
-        delete asg.records[key];
-      } else {
-        asg.records[key] = { s: nextS, t: nextT };
-      }
+      // 保留原有的成績 g，完全不互相影響
+      setSeatRecord(asg, seatNum, { s: nextS, t: nextT, g: curr.g });
 
-      // 立即更新畫面（含作業便箋的完成進度與變色）
       renderAssignments();
       renderMatrix();
 
-      // 若是長按退回，加上短暫視覺回饋動畫
       if (direction === 'backward') {
         const updatedBtn = document.querySelector(`.seat-btn[data-seat="${seatNum}"]`);
         if (updatedBtn) updatedBtn.classList.add('rollback-flash');
       }
 
-      // 背景非同步存檔（650ms 內連續點擊會自動合併成一次請求）
-      enqueueMutation(
-        'saveRecords',
-        {
-          assignmentId: asg.id,
-          classCount: cls.count,
-          records: JSON.parse(JSON.stringify(asg.records))
-        },
-        `records_${asg.id}`,
-        650
-      );
+      scheduleSaveRecords(cls, asg);
+    }
+
+    // ===== 成績按鈕＆智慧鍵盤互動 =====
+    function normalizeSeatScore(seatNum) {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg || !seatNum) return;
+
+      const r = getSeatRecord(asg, seatNum);
+      if (r.g.endsWith('.')) {
+        const cleaned = r.g.replace(/\.$/, '');
+        setSeatRecord(asg, seatNum, { s: r.s, t: r.t, g: cleaned });
+        syncScoreSeatUI(seatNum);
+        scheduleSaveRecords(cls, asg);
+      }
+    }
+
+    function isKeypadAnchorVisible() {
+      const rect = el.keypadAnchor.getBoundingClientRect();
+      // 若實體鍵盤本體已完整在目前視窗內（允許微小邊界誤差），即視為在畫面內
+      return rect.top >= 0 && rect.bottom <= window.innerHeight + 12;
+    }
+
+    function floatKeypadIfOutside(clickedBtn) {
+      if (state.keypadFloating) {
+        ensureButtonAboveKeypad(clickedBtn);
+        return;
+      }
+
+      if (!isKeypadAnchorVisible()) {
+        // 鎖定原本佔位高度，避免文件高度突然縮短造成跳動
+        const h = el.numpad.offsetHeight;
+        el.keypadAnchor.style.minHeight = h + 'px';
+        el.numpad.classList.add('floating');
+        state.keypadFloating = true;
+        ensureButtonAboveKeypad(clickedBtn);
+      }
+    }
+
+    function ensureButtonAboveKeypad(btn) {
+      if (!btn || !state.keypadFloating) return;
+      requestAnimationFrame(() => {
+        const btnRect = btn.getBoundingClientRect();
+        const padHeight = el.numpad.offsetHeight;
+        const safeBottom = window.innerHeight - padHeight - 14;
+        if (btnRect.bottom > safeBottom) {
+          window.scrollBy({
+            top: btnRect.bottom - safeBottom,
+            behavior: 'smooth'
+          });
+        } else if (btnRect.top < 12) {
+          window.scrollBy({
+            top: btnRect.top - 16,
+            behavior: 'smooth'
+          });
+        }
+      });
+    }
+
+    function undockKeypad() {
+      if (!state.keypadFloating) return;
+      el.numpad.classList.remove('floating');
+      el.keypadAnchor.style.minHeight = '';
+      state.keypadFloating = false;
+    }
+
+    function resetScoreSelection() {
+      state.selectedScoreSeat = null;
+      state.replaceOnNextDigit = false;
+      undockKeypad();
+    }
+
+    function selectScoreSeat(seatNum, triggerFloat = true) {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg) return;
+
+      // 切換座號前先整理上一位可能殘留的尾端小數點
+      if (state.selectedScoreSeat && state.selectedScoreSeat !== seatNum) {
+        normalizeSeatScore(state.selectedScoreSeat);
+      }
+
+      const prevBtn = el.scoreCard.querySelector('.score-btn.selected');
+      if (prevBtn) prevBtn.classList.remove('selected');
+
+      state.selectedScoreSeat = seatNum;
+      const r = getSeatRecord(asg, seatNum);
+      state.replaceOnNextDigit = r.g !== '';
+
+      const nextBtn = el.scoreCard.querySelector(`.score-btn[data-score-seat="${seatNum}"]`);
+      if (nextBtn) nextBtn.classList.add('selected');
+
+      updateNumpadDisplay();
+
+      if (triggerFloat) {
+        floatKeypadIfOutside(nextBtn);
+      }
+    }
+
+    function handleNumpadKey(key) {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg) return;
+
+      if (key === 'dock') {
+        if (state.selectedScoreSeat) normalizeSeatScore(state.selectedScoreSeat);
+        undockKeypad();
+        return;
+      }
+
+      if (!state.selectedScoreSeat) {
+        el.numpadBar.classList.remove('warn-flash');
+        void el.numpadBar.offsetWidth;
+        el.numpadBar.classList.add('warn-flash');
+        return;
+      }
+
+      if (key === 'next') {
+        const nextSeat = state.selectedScoreSeat < cls.count ? state.selectedScoreSeat + 1 : 1;
+        selectScoreSeat(nextSeat, true);
+        return;
+      }
+
+      if (key === 'prev') {
+        const prevSeat = state.selectedScoreSeat > 1 ? state.selectedScoreSeat - 1 : cls.count;
+        selectScoreSeat(prevSeat, true);
+        return;
+      }
+
+      const seatNum = state.selectedScoreSeat;
+      const curr = getSeatRecord(asg, seatNum);
+      let val = curr.g;
+
+      if (key === 'clear') {
+        val = '';
+        state.replaceOnNextDigit = false;
+      } else if (key === 'backspace') {
+        val = val.slice(0, -1);
+        state.replaceOnNextDigit = false;
+      } else if (key === '.') {
+        if (state.replaceOnNextDigit) {
+          // 剛選到已有分數時按小數點：若尚未有小數點就接在後面（方便把 98 改成 98.5）
+          if (!val.includes('.')) {
+            val = val === '' ? '0.' : val + '.';
+          }
+          state.replaceOnNextDigit = false;
+        } else {
+          if (!val.includes('.')) {
+            val = val === '' ? '0.' : val + '.';
+          }
+        }
+      } else if (/^[0-9]$/.test(key)) {
+        if (state.replaceOnNextDigit) {
+          val = key;
+          state.replaceOnNextDigit = false;
+        } else {
+          if (val.length >= 6) return;
+          if (val === '0') val = key;
+          else val += key;
+        }
+      } else {
+        return;
+      }
+
+      setSeatRecord(asg, seatNum, { s: curr.s, t: curr.t, g: val });
+      syncScoreSeatUI(seatNum);
+      scheduleSaveRecords(cls, asg);
+    }
+
+    // 捲動回頁面底部鍵盤原位時，自動順暢歸位
+    window.addEventListener('scroll', () => {
+      if (!state.keypadFloating) return;
+      const rect = el.keypadAnchor.getBoundingClientRect();
+      if (rect.top <= window.innerHeight - el.numpad.offsetHeight + 8) {
+        undockKeypad();
+      }
+    }, { passive: true });
+
+    // 電腦版實體鍵盤同步支援
+    window.addEventListener('keydown', e => {
+      if (!state.selectedScoreSeat) return;
+      if (document.querySelector('.modal-backdrop.open')) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea') return;
+
+      if (/^[0-9]$/.test(e.key) || e.key === '.') {
+        e.preventDefault();
+        handleNumpadKey(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleNumpadKey('backspace');
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        handleNumpadKey('clear');
+      } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNumpadKey('next');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleNumpadKey('prev');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleNumpadKey('dock');
+      }
+    });
+
+    // ===== 匯出標準 .xlsx（僅目前選中的這一份作業）=====
+    function exportCurrentAssignmentExcel() {
+      const cls = getSelectedClass();
+      const asg = getSelectedAsg();
+      if (!cls || !asg) return;
+
+      if (typeof XLSX === 'undefined') {
+        alert('Excel 匯出元件尚未載入完成，請確認網路連線後重試。');
+        return;
+      }
+
+      if (state.selectedScoreSeat) {
+        normalizeSeatScore(state.selectedScoreSeat);
+      }
+
+      const rows = [['座號', '成績', '繳交']];
+      for (let num = 1; num <= cls.count; num++) {
+        const r = getSeatRecord(asg, num);
+        const cleanG = r.g.replace(/\.$/, '');
+        const scoreVal = (cleanG !== '' && !isNaN(Number(cleanG))) ? Number(cleanG) : '';
+
+        let statusText = '未完成';
+        if (r.s === 1) statusText = '待訂正';
+        else if (r.s === 2) statusText = r.t === 'late' ? '補交' : '準時';
+
+        rows.push([num, scoreVal, statusText]);
+      }
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 8 }, { wch: 12 }, { wch: 12 }];
+
+      const safeSheetName = asg.title.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || '作業成績';
+      XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+
+      const safeFileName = `${cls.name}_${asg.title}`.replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
+      XLSX.writeFile(wb, safeFileName);
     }
 
     // ===== 事件監聽 =====
-    // 班級便箋點擊與編輯
     el.classTrack.addEventListener('click', e => {
       const editBtn = e.target.closest('[data-edit-class]');
       if (editBtn) {
@@ -1071,14 +1711,15 @@
       const note = e.target.closest('[data-class-id]');
       if (!note) return;
 
+      if (state.selectedScoreSeat) normalizeSeatScore(state.selectedScoreSeat);
       state.selectedClassId = note.dataset.classId;
       const list = getClassAssignments(state.selectedClassId);
       state.selectedAsgId = list[0]?.id || null;
+      resetScoreSelection();
       renderAll();
       el.asgTrack.scrollTo({ left: 0, behavior: 'smooth' });
     });
 
-    // 作業便箋點擊與編輯
     el.asgTrack.addEventListener('click', e => {
       const editBtn = e.target.closest('[data-edit-asg]');
       if (editBtn) {
@@ -1089,9 +1730,12 @@
       const note = e.target.closest('[data-asg-id]');
       if (!note) return;
 
+      if (state.selectedScoreSeat) normalizeSeatScore(state.selectedScoreSeat);
       state.selectedAsgId = note.dataset.asgId;
+      resetScoreSelection();
       renderAssignments();
       renderMatrix();
+      renderScoreMatrix();
     });
 
     // 切換 準時 / 補交
@@ -1100,6 +1744,33 @@
       if (!modeBtn) return;
       state.timingMode = modeBtn.dataset.mode;
       renderMatrix();
+    });
+
+    // 成績矩陣點擊＆匯出 Excel
+    el.scoreCard.addEventListener('click', e => {
+      if (e.target.closest('#exportExcelBtn')) {
+        exportCurrentAssignmentExcel();
+        return;
+      }
+      const scoreBtn = e.target.closest('[data-score-seat]');
+      if (!scoreBtn) return;
+      const seatNum = Number(scoreBtn.dataset.scoreSeat);
+      selectScoreSeat(seatNum, true);
+    });
+
+    // 數字鍵盤點擊
+    el.numpad.addEventListener('click', e => {
+      const keyBtn = e.target.closest('[data-key]');
+      if (!keyBtn) return;
+      handleNumpadKey(keyBtn.dataset.key);
+    });
+
+    // 點擊成績區與鍵盤以外區域時，若鍵盤處於浮動狀態則自動歸位
+    document.addEventListener('click', e => {
+      if (!state.keypadFloating) return;
+      if (e.target.closest('#numpad') || e.target.closest('.score-btn')) return;
+      if (state.selectedScoreSeat) normalizeSeatScore(state.selectedScoreSeat);
+      undockKeypad();
     });
 
     // Modal 開關
@@ -1154,6 +1825,7 @@
         state.classes.push(target);
         state.selectedClassId = target.id;
         state.selectedAsgId = null;
+        resetScoreSelection();
       }
 
       el.classModal.classList.remove('open');
@@ -1174,6 +1846,7 @@
         state.selectedClassId = state.classes[0]?.id || null;
         const list = getClassAssignments(state.selectedClassId);
         state.selectedAsgId = list[0]?.id || null;
+        resetScoreSelection();
       }
 
       el.classModal.classList.remove('open');
@@ -1222,6 +1895,7 @@
         };
         state.assignments.unshift(target);
         state.selectedAsgId = target.id;
+        resetScoreSelection();
       }
 
       el.asgModal.classList.remove('open');
@@ -1246,6 +1920,7 @@
       if (state.selectedAsgId === delId) {
         const list = getClassAssignments(state.selectedClassId);
         state.selectedAsgId = list[0]?.id || null;
+        resetScoreSelection();
       }
 
       el.asgModal.classList.remove('open');
@@ -1286,7 +1961,6 @@
       }
     });
 
-    // 離開前若有尚未送出的變更，提醒使用者
     window.addEventListener('beforeunload', e => {
       if (syncQueue.length > 0 || isFlushing) {
         e.preventDefault();
